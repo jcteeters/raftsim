@@ -62,6 +62,17 @@ class SetLoss:
     rate: float
 
 
+@dataclass(frozen=True, slots=True)
+class Caption:
+    """A caption in the trace, changing nothing: how a guided scenario explains each step.
+
+    Recording captions as actions keeps a scenario run replayable from its history alone.
+    """
+
+    text: str
+    nodes: tuple[NodeId, ...] = ()
+
+
 type Action = (
     KillNode
     | RestartNode
@@ -72,6 +83,7 @@ type Action = (
     | ClientCommand
     | SetLatency
     | SetLoss
+    | Caption
 )
 
 
@@ -110,6 +122,8 @@ def action_to_json(action: Action) -> dict[str, Any]:
             return {"type": "latency", "min_ms": lo, "max_ms": hi}
         case SetLoss(rate=r):
             return {"type": "loss", "rate": r}
+        case Caption(text=text, nodes=nodes):
+            return {"type": "caption", "text": text, "nodes": list(nodes)}
 
 
 def action_from_json(data: dict[str, Any]) -> Action:
@@ -132,6 +146,8 @@ def action_from_json(data: dict[str, Any]) -> Action:
             return SetLatency(float(data["min_ms"]), float(data["max_ms"]))
         case "loss":
             return SetLoss(float(data["rate"]))
+        case "caption":
+            return Caption(str(data["text"]), tuple(int(n) for n in data.get("nodes", ())))
         case other:
             raise ValueError(f"unknown action type {other!r}")
 

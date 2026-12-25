@@ -14,6 +14,7 @@ again. Cutting a link loses the messages already on it at that moment.
 
 import heapq
 import random
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
@@ -49,6 +50,7 @@ from raftsim.raft.node import (
 )
 from raftsim.sim.actions import (
     Action,
+    Caption,
     ClientCommand,
     CutLink,
     Heal,
@@ -183,6 +185,8 @@ class Simulator:
         self.events_processed = 0
         self.trace: list[TraceEvent] = []
         self.history: list[TimedAction] = []
+        # Recorded actions still to apply, oldest first (see schedule()).
+        self._scheduled: deque[TimedAction] = deque()
         self.inflight: dict[int, InFlight] = {}
         # Each node's running election timer as (started, deadline), for drawing it.
         self.election_timer: dict[NodeId, tuple[int, int] | None] = dict.fromkeys(self.ids)
@@ -213,10 +217,25 @@ class Simulator:
         return True
 
     def advance_to(self, time_us: int) -> None:
-        """Process every event at or before `time_us`, then move the clock there."""
-        while (head := self._peek_live()) is not None and head <= time_us:
+        """Process every event and scheduled action up to `time_us`, then move the clock there."""
+        while True:
+            head = self._peek_live()
+            if self._scheduled and self._apply_scheduled(head, time_us):
+                continue
+            if head is None or head > time_us:
+                break
             self.step()
         self.now = max(self.now, time_us)
+
+    def next_due_us(self) -> int | None:
+        """When the next event or scheduled action happens, if anything is left."""
+        head = self._peek_live()
+        if not self._scheduled:
+            return head
+        timed = self._scheduled[0]
+        if timed.after_events is not None and self.events_processed < timed.after_events:
+            return head
+        return timed.time_us if head is None else min(head, max(timed.time_us, self.now))
 
     def apply(self, action: Action) -> None:
         """Apply an action now, and record it so the run can be replayed."""
@@ -224,20 +243,40 @@ class Simulator:
         self._apply(action)
         self._notify()
 
+    def schedule(self, actions: list[TimedAction]) -> None:
+        """Apply these recorded actions at their times as the run advances: a replay.
+
+        An action with `after_events` is applied exactly once that many events have
+        been processed, so a run replays the same even when several events share a
+        timestamp; one without is applied after every event at or before its time.
+        """
+        self._scheduled.extend(actions)
+
     def replay(self, actions: list[TimedAction], until_us: int) -> None:
         """Run from the start with these actions, then on to `until_us`."""
-        for timed in actions:
-            if timed.after_events is not None:
-                while self.events_processed < timed.after_events:
-                    if not self.step():
-                        raise ValueError("action history has more events than the run")
-                if self.now > timed.time_us:
-                    raise ValueError("action history does not match this seed")
-                self.now = timed.time_us
-            else:
-                self.advance_to(timed.time_us)
-            self.apply(timed.action)
+        self.schedule(actions)
         self.advance_to(until_us)
+        if self._scheduled:
+            raise ValueError("action history runs past the end of the replay")
+
+    def _apply_scheduled(self, head: int | None, limit_us: int) -> bool:
+        """Apply the next scheduled action if it is due by `limit_us`; return whether it was."""
+        timed = self._scheduled[0]
+        if timed.after_events is not None:
+            if self.events_processed > timed.after_events or self.now > timed.time_us:
+                raise ValueError("action history does not match this seed")
+            if self.events_processed < timed.after_events:
+                if head is None:
+                    raise ValueError("action history has more events than the run")
+                return False
+        elif head is not None and head <= timed.time_us:
+            return False
+        if timed.time_us > limit_us:
+            return False
+        self._scheduled.popleft()
+        self.now = max(self.now, timed.time_us)
+        self.apply(timed.action)
+        return True
 
     # -- network -------------------------------------------------------------
 
@@ -477,6 +516,8 @@ class Simulator:
                     raise ValueError("loss must be between 0 and 1")
                 self.loss = rate
                 self._log("network", f"Packet loss is now {rate:.0%}", ())
+            case Caption(text=text, nodes=nodes):
+                self._log("caption", text, nodes)
 
     # -- state for viewers ----------------------------------------------------
 

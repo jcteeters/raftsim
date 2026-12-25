@@ -1,0 +1,12 @@
+{
+  "name": "raftsim-web-smoke",
+  "private": true,
+  "description": "Loads the built raftsim wheel in Pyodide and checks it answers exactly like CPython.",
+  "type": "module",
+  "scripts": {
+    "smoke": "node smoke.mjs"
+  },
+  "devDependencies": {
+    "pyodide": "314.0.8"
+  }
+}

@@ -1,0 +1,17 @@
+[
+  {"op": "create", "config": {"nodes": 5, "seed": 7}},
+  {"op": "advance", "to_ms": 400},
+  {"op": "act", "action": {"type": "command", "node": 2, "key": "x", "value": "5"}},
+  {"op": "act", "action": {"type": "kill", "node": 3}},
+  {"op": "advance", "to_ms": 1200},
+  {"op": "act", "action": {"type": "cut", "a": 1, "b": 2}},
+  {"op": "act", "action": {"type": "partition", "group": [1, 4]}},
+  {"op": "advance", "to_ms": 2200},
+  {"op": "step"},
+  {"op": "step"},
+  {"op": "act", "action": {"type": "heal"}},
+  {"op": "act", "action": {"type": "restart", "node": 3}},
+  {"op": "act", "action": {"type": "loss", "rate": 0.2}},
+  {"op": "advance", "to_ms": 4000},
+  {"op": "history"}
+]

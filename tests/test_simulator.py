@@ -12,7 +12,7 @@ from raftsim.raft.node import Role
 from raftsim.sim.actions import ClientCommand, CutLink, KillNode, Partition, RestartNode
 from raftsim.sim.config import NODE_COUNTS, Config, to_us
 from raftsim.sim.invariants import InvariantChecker
-from raftsim.sim.simulator import MESSAGE_LOST, Simulator
+from raftsim.sim.simulator import MESSAGE_LOST, MESSAGE_SENT, Simulator
 
 
 def checked(config: Config) -> Simulator:
@@ -71,6 +71,19 @@ def test_a_follower_rejects_a_command_and_points_to_the_leader() -> None:
     sim.apply(ClientCommand(follower, "x", "1"))
     assert sim.trace[-1].text.endswith(f"it isn't the leader; try S{leader}")
     assert all(len(s.log) == 0 for s in sim.nodes.values())
+
+
+def test_message_details_carry_entry_counts_and_answers() -> None:
+    sim = checked(Config(seed=5))
+    leader = run_until_leader(sim)
+    start = len(sim.trace)
+    sim.apply(ClientCommand(leader, "x", "5"))
+    sim.advance_to(sim.now + to_us(100))
+    sent = [e.message for e in sim.trace[start:] if e.kind == MESSAGE_SENT and e.message]
+    appends = [m for m in sent if m["kind"] == "append"]
+    replies = [m for m in sent if m["kind"] == "append-reply"]
+    assert appends and all(m["entries"] == 1 and m["ok"] is None for m in appends)
+    assert replies and all(m["entries"] == 0 and m["ok"] is True for m in replies)
 
 
 def test_cutting_a_link_loses_messages_on_it_at_the_cut() -> None:

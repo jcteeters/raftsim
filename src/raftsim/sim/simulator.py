@@ -19,7 +19,16 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
-from raftsim.raft.messages import Command, Message, MessageKind, NodeId, kind_of
+from raftsim.raft.messages import (
+    AppendEntries,
+    AppendEntriesReply,
+    Command,
+    Message,
+    MessageKind,
+    NodeId,
+    RequestVoteReply,
+    kind_of,
+)
 from raftsim.raft.node import (
     ClientReply,
     ClientRequest,
@@ -86,11 +95,24 @@ class InFlight:
             "kind": str(self.kind),
             "label": message_label(self.message),
             "term": self.message.term,
+            # Entries carried (AppendEntries) and the answer (replies), for drawing.
+            "entries": len(self.message.entries) if isinstance(self.message, AppendEntries) else 0,
+            "ok": _answer(self.message),
             "sent_ms": to_ms(self.sent_us),
             "arrive_ms": to_ms(self.arrive_us),
             "lost_ms": None if self.lost_us is None else to_ms(self.lost_us),
             "loss_reason": None if self.loss_reason is None else str(self.loss_reason),
         }
+
+
+def _answer(message: Message) -> bool | None:
+    match message:
+        case RequestVoteReply(vote_granted=granted):
+            return granted
+        case AppendEntriesReply(success=success):
+            return success
+        case _:
+            return None
 
 
 # Trace kinds for one message's life; the event feed leaves out sent and delivered.

@@ -516,11 +516,14 @@ class Simulator:
         committing = self.committing_leader()
         connected = self.majority_connected()
         if not leaders:
-            summary = (
-                "No leader yet: an election is under way."
-                if connected
-                else "No leader, and none can be elected until a majority can communicate again."
-            )
+            if not connected:
+                summary = (
+                    "No leader, and none can be elected until a majority can communicate again."
+                )
+            elif any(self.alive[i] and s.role is Role.CANDIDATE for i, s in self.nodes.items()):
+                summary = "No leader yet: an election is under way."
+            else:
+                summary = "No leader yet: waiting for a server's election timer to run out."
         elif committing is None:
             summary = (
                 f"{name(leaders[0].id)} thinks it leads term {leaders[0].current_term}, "

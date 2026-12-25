@@ -139,6 +139,14 @@ def test_status_reports_lost_quorum() -> None:
     assert not status["majority_connected"] and not status["can_commit"]
 
 
+def test_status_says_whether_an_election_is_running() -> None:
+    sim = checked(Config(seed=11))
+    assert "waiting for a server's election timer" in sim.status()["summary"]
+    while not any(s.role is Role.CANDIDATE for s in sim.nodes.values()):
+        sim.step()
+    assert "an election is under way" in sim.status()["summary"]
+
+
 def trace_lines(session: Session) -> list[str]:
     return [e.line() for e in session.sim.trace]
 
